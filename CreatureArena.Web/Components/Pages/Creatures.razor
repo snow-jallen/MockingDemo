@@ -1,0 +1,159 @@
+@page "/creatures"
+@using CreatureArena.Shared
+@inject ArenaApiClient Api
+@rendermode InteractiveServer
+
+<PageTitle>Creatures</PageTitle>
+
+<h2>Your Creatures</h2>
+
+<div class="row mb-4">
+    <div class="col-md-6">
+        <div class="card">
+            <div class="card-header"><strong>Summon a New Creature</strong></div>
+            <div class="card-body">
+                <div class="mb-3">
+                    <label class="form-label">Name</label>
+                    <input class="form-control" @bind="newName" placeholder="Enter creature name..." maxlength="50" />
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">Species</label>
+                    <select class="form-select" @bind="newSpecies">
+                        @foreach (var s in Enum.GetValues<Species>())
+                        {
+                            <option value="@s">@s</option>
+                        }
+                    </select>
+                </div>
+                <button class="btn btn-primary" @onclick="CreateCreature" disabled="@isCreating">
+                    @(isCreating ? "Summoning..." : "Summon!")
+                </button>
+                @if (!string.IsNullOrEmpty(error))
+                {
+                    <div class="alert alert-danger mt-2">@error</div>
+                }
+            </div>
+        </div>
+    </div>
+    <div class="col-md-6">
+        <div class="card">
+            <div class="card-header"><strong>Species Traits</strong></div>
+            <div class="card-body">
+                <table class="table table-sm mb-0">
+                    <thead><tr><th>Species</th><th>Strengths</th></tr></thead>
+                    <tbody>
+                        <tr><td>Dragon</td><td>High HP & Attack</td></tr>
+                        <tr><td>Griffin</td><td>Very Fast</td></tr>
+                        <tr><td>Phoenix</td><td>Highest Attack</td></tr>
+                        <tr><td>Kraken</td><td>Massive HP & Defense</td></tr>
+                        <tr><td>Unicorn</td><td>Balanced & Quick</td></tr>
+                        <tr><td>Golem</td><td>Extreme Defense (slow)</td></tr>
+                        <tr><td>Basilisk</td><td>Glass Cannon</td></tr>
+                        <tr><td>Hydra</td><td>High HP & Attack</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+@if (creatures is null)
+{
+    <p><em>Loading creatures...</em></p>
+}
+else if (creatures.Count == 0)
+{
+    <div class="alert alert-info">No creatures yet. Summon your first one above!</div>
+}
+else
+{
+    <div class="row g-3">
+        @foreach (var creature in creatures)
+        {
+            <div class="col-md-4">
+                <div class="card h-100 shadow-sm">
+                    <div class="card-header d-flex justify-content-between align-items-center">
+                        <strong>@creature.Name</strong>
+                        <span class="badge bg-secondary">Lv. @creature.Level</span>
+                    </div>
+                    <div class="card-body">
+                        <p class="mb-1"><strong>Species:</strong> @creature.Species</p>
+                        <div class="row text-center mt-2">
+                            <div class="col-3">
+                                <div class="fw-bold text-danger">@creature.HitPoints</div>
+                                <small class="text-muted">HP</small>
+                            </div>
+                            <div class="col-3">
+                                <div class="fw-bold text-primary">@creature.Attack</div>
+                                <small class="text-muted">ATK</small>
+                            </div>
+                            <div class="col-3">
+                                <div class="fw-bold text-success">@creature.Defense</div>
+                                <small class="text-muted">DEF</small>
+                            </div>
+                            <div class="col-3">
+                                <div class="fw-bold text-warning">@creature.Speed</div>
+                                <small class="text-muted">SPD</small>
+                            </div>
+                        </div>
+                        <hr />
+                        <p class="mb-0"><small>Record: @creature.Wins W / @creature.Losses L</small></p>
+                    </div>
+                    <div class="card-footer d-flex gap-2">
+                        <button class="btn btn-sm btn-outline-success" @onclick="() => LevelUp(creature.Id)">Level Up</button>
+                        <button class="btn btn-sm btn-outline-danger" @onclick="() => Delete(creature.Id)">Release</button>
+                    </div>
+                </div>
+            </div>
+        }
+    </div>
+}
+
+@code {
+    private List<CreatureDto>? creatures;
+    private string newName = "";
+    private Species newSpecies = Species.Dragon;
+    private string? error;
+    private bool isCreating;
+
+    protected override async Task OnInitializedAsync() =>
+        creatures = (await Api.GetCreaturesAsync()).ToList();
+
+    private async Task CreateCreature()
+    {
+        error = null;
+        if (string.IsNullOrWhiteSpace(newName))
+        {
+            error = "Please enter a name for your creature.";
+            return;
+        }
+
+        isCreating = true;
+        try
+        {
+            await Api.CreateCreatureAsync(new CreateCreatureRequest(newName.Trim(), newSpecies));
+            newName = "";
+            creatures = (await Api.GetCreaturesAsync()).ToList();
+        }
+        catch (Exception ex)
+        {
+            error = ex.Message;
+        }
+        finally
+        {
+            isCreating = false;
+        }
+    }
+
+    private async Task LevelUp(int id)
+    {
+        await Api.LevelUpAsync(id);
+        creatures = (await Api.GetCreaturesAsync()).ToList();
+    }
+
+    private async Task Delete(int id)
+    {
+        await Api.DeleteCreatureAsync(id);
+        creatures = (await Api.GetCreaturesAsync()).ToList();
+    }
+}

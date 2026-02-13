@@ -1,0 +1,119 @@
+@page "/leaderboard"
+@using CreatureArena.Shared
+@inject ArenaApiClient Api
+@rendermode InteractiveServer
+
+<PageTitle>Leaderboard</PageTitle>
+
+<h2>Leaderboard</h2>
+
+@if (entries is null)
+{
+    <p><em>Loading leaderboard...</em></p>
+}
+else if (entries.Count == 0)
+{
+    <div class="alert alert-info">
+        No battles have been fought yet. <a href="battle">Start one!</a>
+    </div>
+}
+else
+{
+    <div class="table-responsive">
+        <table class="table table-hover shadow-sm">
+            <thead class="table-dark">
+                <tr>
+                    <th>Rank</th>
+                    <th>Name</th>
+                    <th>Species</th>
+                    <th>Level</th>
+                    <th>Wins</th>
+                    <th>Losses</th>
+                    <th>Win Rate</th>
+                </tr>
+            </thead>
+            <tbody>
+                @for (var i = 0; i < entries.Count; i++)
+                {
+                    var entry = entries[i];
+                    var rank = i + 1;
+                    <tr>
+                        <td>
+                            @if (rank == 1)
+                            {
+                                <strong class="text-warning">1st</strong>
+                            }
+                            else if (rank == 2)
+                            {
+                                <strong class="text-secondary">2nd</strong>
+                            }
+                            else if (rank == 3)
+                            {
+                                <strong class="text-danger">3rd</strong>
+                            }
+                            else
+                            {
+                                @($"{rank}th")
+                            }
+                        </td>
+                        <td><strong>@entry.Name</strong></td>
+                        <td>@entry.Species</td>
+                        <td>@entry.Level</td>
+                        <td class="text-success fw-bold">@entry.Wins</td>
+                        <td class="text-danger">@entry.Losses</td>
+                        <td>
+                            <div class="progress" style="height: 20px;">
+                                <div class="progress-bar @WinRateColor(entry.WinRate)"
+                                     style="width: @entry.WinRate%">
+                                    @entry.WinRate%
+                                </div>
+                            </div>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+
+    <h4 class="mt-5">Recent Battles</h4>
+    @if (history is not null && history.Count > 0)
+    {
+        <div class="list-group">
+            @foreach (var battle in history)
+            {
+                <div class="list-group-item">
+                    <div class="d-flex justify-content-between">
+                        <span>
+                            <strong>@battle.Attacker.Name</strong>
+                            vs
+                            <strong>@battle.Defender.Name</strong>
+                        </span>
+                        <span>
+                            Winner: <strong class="text-success">@battle.WinnerName</strong>
+                            in @battle.TotalRounds rounds
+                        </span>
+                    </div>
+                    <small class="text-muted">@battle.FoughtAt.ToLocalTime().ToString("g")</small>
+                </div>
+            }
+        </div>
+    }
+}
+
+@code {
+    private List<LeaderboardEntryDto>? entries;
+    private List<BattleResultDto>? history;
+
+    protected override async Task OnInitializedAsync()
+    {
+        entries = (await Api.GetLeaderboardAsync()).ToList();
+        history = (await Api.GetBattleHistoryAsync()).ToList();
+    }
+
+    private static string WinRateColor(double rate) => rate switch
+    {
+        >= 70 => "bg-success",
+        >= 40 => "bg-warning",
+        _ => "bg-danger"
+    };
+}

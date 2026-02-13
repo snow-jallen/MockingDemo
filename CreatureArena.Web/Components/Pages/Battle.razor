@@ -1,0 +1,178 @@
+@page "/battle"
+@using CreatureArena.Shared
+@inject ArenaApiClient Api
+@rendermode InteractiveServer
+
+<PageTitle>Battle!</PageTitle>
+
+<h2>Battle Arena</h2>
+
+@if (creatures is null)
+{
+    <p><em>Loading creatures...</em></p>
+}
+else if (creatures.Count < 2)
+{
+    <div class="alert alert-warning">
+        You need at least 2 creatures to battle. <a href="creatures">Create some first!</a>
+    </div>
+}
+else
+{
+    <div class="row mb-4">
+        <div class="col-md-5">
+            <div class="card border-primary">
+                <div class="card-header bg-primary text-white"><strong>Attacker</strong></div>
+                <div class="card-body">
+                    <select class="form-select" @bind="attackerId">
+                        <option value="0">-- Select Attacker --</option>
+                        @foreach (var c in creatures)
+                        {
+                            <option value="@c.Id">@c.Name (@c.Species, Lv.@c.Level)</option>
+                        }
+                    </select>
+                    @if (SelectedAttacker is not null)
+                    {
+                        <div class="mt-3">
+                            @RenderStatBar("HP", SelectedAttacker.HitPoints, "danger")
+                            @RenderStatBar("ATK", SelectedAttacker.Attack, "primary")
+                            @RenderStatBar("DEF", SelectedAttacker.Defense, "success")
+                            @RenderStatBar("SPD", SelectedAttacker.Speed, "warning")
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+
+        <div class="col-md-2 d-flex align-items-center justify-content-center">
+            <button class="btn btn-lg btn-danger" @onclick="Fight"
+                    disabled="@(isFighting || attackerId == 0 || defenderId == 0 || attackerId == defenderId)">
+                @(isFighting ? "Fighting..." : "FIGHT!")
+            </button>
+        </div>
+
+        <div class="col-md-5">
+            <div class="card border-danger">
+                <div class="card-header bg-danger text-white"><strong>Defender</strong></div>
+                <div class="card-body">
+                    <select class="form-select" @bind="defenderId">
+                        <option value="0">-- Select Defender --</option>
+                        @foreach (var c in creatures)
+                        {
+                            <option value="@c.Id">@c.Name (@c.Species, Lv.@c.Level)</option>
+                        }
+                    </select>
+                    @if (SelectedDefender is not null)
+                    {
+                        <div class="mt-3">
+                            @RenderStatBar("HP", SelectedDefender.HitPoints, "danger")
+                            @RenderStatBar("ATK", SelectedDefender.Attack, "primary")
+                            @RenderStatBar("DEF", SelectedDefender.Defense, "success")
+                            @RenderStatBar("SPD", SelectedDefender.Speed, "warning")
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+
+    @if (!string.IsNullOrEmpty(error))
+    {
+        <div class="alert alert-danger">@error</div>
+    }
+
+    @if (battleResult is not null)
+    {
+        <div class="card shadow mt-3">
+            <div class="card-header bg-dark text-white">
+                <strong>Battle Result:</strong> @battleResult.WinnerName wins in @battleResult.TotalRounds round(s)!
+            </div>
+            <div class="card-body">
+                <div class="table-responsive">
+                    <table class="table table-sm table-striped">
+                        <thead>
+                            <tr>
+                                <th>Round</th>
+                                <th>Attacker</th>
+                                <th>Damage</th>
+                                <th>Target</th>
+                                <th>HP Left</th>
+                                <th>Description</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var round in battleResult.Rounds)
+                            {
+                                <tr class="@(round.DamageDealt == 0 ? "text-muted" : "")">
+                                    <td>@round.RoundNumber</td>
+                                    <td><strong>@round.AttackerName</strong></td>
+                                    <td>
+                                        @if (round.DamageDealt == 0)
+                                        {
+                                            <span class="badge bg-secondary">MISS</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="badge bg-danger">@round.DamageDealt</span>
+                                        }
+                                    </td>
+                                    <td>@round.DefenderName</td>
+                                    <td>@round.DefenderHpRemaining</td>
+                                    <td><em>@round.Description</em></td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    }
+}
+
+@code {
+    private List<CreatureDto>? creatures;
+    private int attackerId;
+    private int defenderId;
+    private bool isFighting;
+    private string? error;
+    private BattleResultDto? battleResult;
+
+    private CreatureDto? SelectedAttacker => creatures?.FirstOrDefault(c => c.Id == attackerId);
+    private CreatureDto? SelectedDefender => creatures?.FirstOrDefault(c => c.Id == defenderId);
+
+    protected override async Task OnInitializedAsync() =>
+        creatures = (await Api.GetCreaturesAsync()).ToList();
+
+    private async Task Fight()
+    {
+        error = null;
+        battleResult = null;
+        isFighting = true;
+
+        try
+        {
+            battleResult = await Api.FightAsync(new BattleRequest(attackerId, defenderId));
+            creatures = (await Api.GetCreaturesAsync()).ToList();
+        }
+        catch (Exception ex)
+        {
+            error = ex.Message;
+        }
+        finally
+        {
+            isFighting = false;
+        }
+    }
+
+    private RenderFragment RenderStatBar(string label, int value, string color) => __builder =>
+    {
+        <div class="d-flex align-items-center mb-1">
+            <span class="me-2" style="width:35px"><strong>@label</strong></span>
+            <div class="progress flex-grow-1" style="height: 20px;">
+                <div class="progress-bar bg-@color" style="width: @(Math.Min(value * 2, 100))%">
+                    @value
+                </div>
+            </div>
+        </div>;
+    };
+}
